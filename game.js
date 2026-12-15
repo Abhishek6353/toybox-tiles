@@ -219,7 +219,7 @@ function win(celebrate){
   html("span","check","✓",result).setAttribute("aria-hidden","true");
   const title=html("h4","",last?"You cleared all five!":"Level cleared!",result);
   if(last){
-    html("p","","The mobile game takes it further with 50 arrow puzzles.",result);
+    html("p","","The full game is free and has more puzzles to untangle.",result);
     const stores=html("div","store-row","",result);
     for(const store of STORES){
       const chip=html("span","store-chip","",stores);
