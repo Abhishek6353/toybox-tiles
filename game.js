@@ -32,6 +32,8 @@ const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const $=id=>document.getElementById(id);
 const svg=$("board"), message=$("status"), result=$("result");
 const gfx="http://www.w3.org/2000/svg";
+const metric=(name,level)=>window.ToyboxWebCounts?.record(name,level);
+let beganDemo=false,beganLevel=false;
 let state=read(), motions=new Map(), hintId=null, flashId=null, blockId=null, nextFrame=null;
 // The same four unmodified WAVs ship in the mobile app.
 const cueFiles={slide:"02-Arrow-Clear-Slide.wav",block:"03-Blocked-Soft-Knock.wav",hint:"04-Hint-Two-Notes.wav",win:"05-Level-Clear-Chime.wav"};
@@ -90,6 +92,7 @@ async function playCue(cue){
 }
 if(soundButton)soundButton.onclick=()=>{
   muted=!muted;soundEpoch++;lastSlide=-Infinity;
+  metric(muted?"sound_off":"sound_on");
   if(muted){for(const node of playing){try{node.stop();}catch{}}}
   else unlockSound();
   try{localStorage.setItem(SOUND_KEY,muted?"1":"0");}catch{}
@@ -134,6 +137,7 @@ function clearAnimation(){
   if(nextFrame!==null){cancelAnimationFrame(nextFrame);nextFrame=null}
 }
 function intro(focus=false){
+  beganLevel=false;
   clearAnimation(); result.hidden=true; result.replaceChildren();
   const lv=LEVELS[state.n];
   $("level-title").textContent="Level "+(state.n+1);
@@ -151,12 +155,14 @@ function intro(focus=false){
   else if(focus)$("level-title").focus({preventScroll:true});
 }
 function restart(){
+  metric("restart",state.n+1);
   if(result.dataset.finished==="true"&&!result.hidden) state=create(0);else state=create(state.n);
   save();intro(true);
 }
 function hint(){
   const next=[...state.live].find(i=>blocker(i)===null);
   if(next===undefined)return;
+  metric("hint",state.n+1);
   unlockSound();playCue("hint");
   hintId=next; blockId=null;
   display(colors[next%colors.length][3]+" arrow has a clear lane.");
@@ -166,6 +172,9 @@ function move(i){
   if(!state.live.has(i)||motions.has(i))return;
   const wasFocused=document.activeElement?.dataset?.piece===String(i);
   const hit=blocker(i);
+  if(!beganDemo){beganDemo=true;metric("demo_start");}
+  if(!beganLevel){beganLevel=true;metric("level_start",state.n+1);}
+  metric(hit===null?"arrow_clear":"arrow_blocked",state.n+1);
   unlockSound();playCue(hit===null?"slide":"block");
   hintId=null;flashId=i;blockId=hit;
   if(hit===null){
@@ -274,7 +283,11 @@ function render(now=performance.now()){
 }
 function win(celebrate){
   if(!result.hidden)return;
-  if(celebrate)playCue("win");
+  if(celebrate){
+    playCue("win");
+    metric("level_clear",state.n+1);
+    if(state.n===LEVELS.length-1)metric("demo_complete");
+  }
   pendingFocus=null;
   const last=state.n===LEVELS.length-1;
   result.className="win";result.hidden=false;result.dataset.finished=String(last);
@@ -290,12 +303,12 @@ function win(celebrate){
     const stores=html("div","store-row","",result);
     for(const store of STORES){
       const chip=html("span","store-chip","",stores);
-      if(store.url){const link=html("a","",store.name,chip);link.href=store.url;}
+      if(store.url){const link=html("a","",store.name,chip);link.href=store.url;link.addEventListener("click",()=>metric(store.platform==="iPhone"?"app_store":"play_store"));}
       else chip.textContent=store.name+" · Coming soon";
     }
   }else html("p","","One clever move at a time.",result);
   const next=html("button",last?"soft":"cta",last?"Replay the demo":"Play Level "+(state.n+2)+" →",result);
-  next.type="button"; next.onclick=()=>{state=create(last?0:state.n+1);save();intro(true);};
+  next.type="button"; next.onclick=()=>{metric(last?"replay_demo":"next_level");state=create(last?0:state.n+1);save();intro(true);};
   if(celebrate)next.focus({preventScroll:true});
   if(celebrate&&!reduced.matches){
     for(let i=0;i<18;i++){
