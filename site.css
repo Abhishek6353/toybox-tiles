@@ -7,3 +7,5 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.confetti{display:none}}
 
 .arrow.hinted path.highlight,.arrow.blocker path.highlight{stroke-width:22}.arrow.hinted polygon.highlight,.arrow.blocker polygon.highlight{stroke-width:8}
+
+.controls{flex-wrap:wrap;justify-content:flex-end}.controls #sound[aria-pressed=false]{background:#fff7eb;border-color:#e5d5e7;color:#493750}@media(max-width:420px){.game-foot:has(#sound:not([hidden])){flex-wrap:wrap}.controls{max-width:100%}}

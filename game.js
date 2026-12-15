@@ -1,4 +1,4 @@
-/* Toybox Tiles browser demo. No network requests; only game state saved locally. */
+/* Toybox Tiles browser demo. Game progress and sound preference stay in this browser. */
 (() => {
 "use strict";
 const LEVELS = [
@@ -33,6 +33,70 @@ const $=id=>document.getElementById(id);
 const svg=$("board"), message=$("status"), result=$("result");
 const gfx="http://www.w3.org/2000/svg";
 let state=read(), motions=new Map(), hintId=null, flashId=null, blockId=null, nextFrame=null;
+// The same four unmodified WAVs ship in the mobile app.
+const cueFiles={slide:"02-Arrow-Clear-Slide.wav",block:"03-Blocked-Soft-Knock.wav",hint:"04-Hint-Two-Notes.wav",win:"05-Level-Clear-Chime.wav"};
+const AudioEngine=window.AudioContext||window.webkitAudioContext;
+const OfflineEngine=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+const soundButton=$("sound"), SOUND_KEY=KEY+".muted";
+let muted=false, ac, decoder, audioReady, lastSlide=-Infinity, soundEpoch=0;
+const cueData=new Map(), cueBuffers=new Map(), playing=new Set();
+try{muted=localStorage.getItem(SOUND_KEY)==="1";}catch{}
+function showSound(){
+  if(!soundButton)return;
+  soundButton.hidden=!AudioEngine;
+  soundButton.setAttribute("aria-pressed",String(!muted));
+  soundButton.textContent=muted?"Sound off":"Sound on";
+}
+function prepareSound(){
+  if(!soundButton||!AudioEngine||muted||cueData.size)return;
+  try{if(OfflineEngine)decoder=new OfflineEngine(1,1,44100);}catch{}
+  for(const [cue,file] of Object.entries(cueFiles)){
+    const data=fetch("./audio/"+file).then(r=>{
+      if(!r.ok)throw new Error("Audio not available");
+      return r.arrayBuffer();
+    }).catch(()=>null);
+    cueData.set(cue,data);
+    if(decoder)decodeCue(cue,decoder);
+  }
+}
+function decodeCue(cue,engine){
+  if(!cueBuffers.has(cue)){
+    const decoded=cueData.get(cue)?.then(bytes=>bytes?engine.decodeAudioData(bytes):null).catch(()=>null);
+    cueBuffers.set(cue,decoded);
+  }
+  return cueBuffers.get(cue);
+}
+function unlockSound(){
+  if(!soundButton||muted||!AudioEngine)return;
+  prepareSound();
+  try{
+    ac ||= new AudioEngine();
+    if(ac.state!=="running")audioReady=ac.resume().catch(()=>{});
+  }catch{}
+}
+async function playCue(cue){
+  if(muted||!ac||document.hidden)return;
+  const now=performance.now(), epoch=soundEpoch;
+  if(cue==="slide"){if(now-lastSlide<48)return;lastSlide=now;}
+  try{
+    const [buffer]=await Promise.all([decodeCue(cue,ac),audioReady]);
+    if(!buffer||epoch!==soundEpoch||muted||document.hidden||performance.now()-now>350)return;
+    if(ac.state!=="running")return;
+    const node=ac.createBufferSource();
+    node.buffer=buffer;node.connect(ac.destination);
+    node.onended=()=>{playing.delete(node);node.disconnect();};
+    playing.add(node);node.start();
+  }catch{}
+}
+if(soundButton)soundButton.onclick=()=>{
+  muted=!muted;soundEpoch++;lastSlide=-Infinity;
+  if(muted){for(const node of playing){try{node.stop();}catch{}}}
+  else unlockSound();
+  try{localStorage.setItem(SOUND_KEY,muted?"1":"0");}catch{}
+  showSound();
+};
+showSound();
+prepareSound();
 document.getElementById("hint").onclick=hint;
 document.getElementById("restart").onclick=restart;
 function read(){
@@ -93,6 +157,7 @@ function restart(){
 function hint(){
   const next=[...state.live].find(i=>blocker(i)===null);
   if(next===undefined)return;
+  unlockSound();playCue("hint");
   hintId=next; blockId=null;
   display(colors[next%colors.length][3]+" arrow has a clear lane.");
   svg.querySelectorAll(".arrow").forEach(g=>g.classList.toggle("hinted",Number(g.dataset.piece)===next));
@@ -101,6 +166,7 @@ function move(i){
   if(!state.live.has(i)||motions.has(i))return;
   const wasFocused=document.activeElement?.dataset?.piece===String(i);
   const hit=blocker(i);
+  unlockSound();playCue(hit===null?"slide":"block");
   hintId=null;flashId=i;blockId=hit;
   if(hit===null){
     state.live.delete(i); save();
@@ -208,6 +274,7 @@ function render(now=performance.now()){
 }
 function win(celebrate){
   if(!result.hidden)return;
+  if(celebrate)playCue("win");
   pendingFocus=null;
   const last=state.n===LEVELS.length-1;
   result.className="win";result.hidden=false;result.dataset.finished=String(last);
