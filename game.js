@@ -291,7 +291,7 @@ function win(celebrate){
     for(const store of STORES){
       const chip=html("span","store-chip","",stores);
       if(store.url){const link=html("a","",store.name,chip);link.href=store.url;}
-      else chip.textContent=store.name+" · not yet available";
+      else chip.textContent=store.name+" · Coming soon";
     }
   }else html("p","","One clever move at a time.",result);
   const next=html("button",last?"soft":"cta",last?"Replay the demo":"Play Level "+(state.n+2)+" →",result);
